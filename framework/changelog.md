@@ -1,0 +1,1 @@
+- feat: logstore - `MetadataUsageNotCharged` (`usage_not_charged`) metadata key, kept out of the metadata filter
