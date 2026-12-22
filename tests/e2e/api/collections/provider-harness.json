@@ -392348,6 +392348,341 @@
           ]
         }
       ]
+    },
+    {
+      "name": "600. Google SDK snake_case schema fields reach the model on /genai (genai snake case schema)",
+      "description": "The google-genai Python SDK and Google ADK write some schema fields in snake_case: a function declaration's parameters_json_schema and response_json_schema, the schema keywords min_items, max_items, min_length, max_length, min_properties, max_properties, any_of and property_ordering, and topK as a float. Google's API accepts both spellings, but Bifrost decoded only camelCase, so a /genai request bound for Vertex was rebuilt without them: the tool reached the model with no schema, the constraints were gone, and topK 5.0 failed the decode with 400 Invalid JSON. Every case returns 200 either way except 600.3, so each one checks what the model did with the field.\n\n600.1 forces a tool call whose only argument, zq_ticket_code, the model cannot guess, so only a schema that arrived produces it; before the fix the arguments came back as {} in 3 of 3 live runs. 600.2 asks for one color against a responseSchema with min_items: 4; before the fix the reply held 1 item in 3 of 3 live runs, and 4 after. 600.3 sends topK 5.0.",
+      "item": [
+        {
+          "name": "600.1 vertex/gemini-3.7-flash /genai generateContent: a parameters_json_schema tool schema reaches the model (genai snake case schema)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var txt = pm.response.text() || '';",
+                  "var body = {};",
+                  "try { body = pm.response.json() || {}; } catch (e) { body = {}; }",
+                  "pm.test('600.1 status is 200', function () {",
+                  "  pm.expect(pm.response.code, 'failed: ' + txt.slice(0, 600)).to.equal(200);",
+                  "});",
+                  "pm.test('600.1 the forced call carries the argument only the snake_case schema names', function () {",
+                  "  var parts = (((body.candidates || [])[0] || {}).content || {}).parts || [];",
+                  "  var calls = parts.filter(function (p) { return p && p.functionCall; });",
+                  "  pm.expect(calls.length, 'no functionCall: ' + txt.slice(0, 600)).to.be.above(0);",
+                  "  var args = calls[0].functionCall.args || {};",
+                  "  pm.expect(args.zq_ticket_code, 'parameters_json_schema did not reach the model (args ' + JSON.stringify(args) + '): ' + txt.slice(0, 600)).to.be.a('string').and.match(/4471/);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contents\": [\n    {\n      \"role\": \"user\",\n      \"parts\": [\n        {\n          \"text\": \"Record ticket ZQ-4471.\"\n        }\n      ]\n    }\n  ],\n  \"tools\": [\n    {\n      \"functionDeclarations\": [\n        {\n          \"name\": \"record_ticket\",\n          \"description\": \"Record a support ticket.\",\n          \"parameters_json_schema\": {\n            \"type\": \"object\",\n            \"properties\": {\n              \"zq_ticket_code\": {\n                \"type\": \"string\",\n                \"description\": \"The ticket code.\"\n              }\n            },\n            \"required\": [\n              \"zq_ticket_code\"\n            ]\n          }\n        }\n      ]\n    }\n  ],\n  \"toolConfig\": {\n    \"functionCallingConfig\": {\n      \"mode\": \"ANY\"\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/genai/v1beta/models/vertex/gemini-3.7-flash:generateContent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "genai",
+                "v1beta",
+                "models",
+                "vertex",
+                "gemini-3.7-flash:generateContent"
+              ]
+            }
+          }
+        },
+        {
+          "name": "600.2 vertex/gemini-3.7-flash /genai generateContent: a responseSchema min_items keyword is enforced (genai snake case schema)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var txt = pm.response.text() || '';",
+                  "var body = {};",
+                  "try { body = pm.response.json() || {}; } catch (e) { body = {}; }",
+                  "pm.test('600.2 status is 200', function () {",
+                  "  pm.expect(pm.response.code, 'failed: ' + txt.slice(0, 600)).to.equal(200);",
+                  "});",
+                  "pm.test('600.2 the reply holds at least min_items colors though the prompt asks for one', function () {",
+                  "  var parts = (((body.candidates || [])[0] || {}).content || {}).parts || [];",
+                  "  var text = parts.map(function (p) { return (p && p.text) || ''; }).join('');",
+                  "  var parsed = null;",
+                  "  try { parsed = JSON.parse(text); } catch (e) {}",
+                  "  pm.expect(parsed && Array.isArray(parsed.colors), 'reply is not {colors: [...]}: ' + text.slice(0, 400)).to.equal(true);",
+                  "  pm.expect(parsed.colors.length, 'min_items: 4 did not reach the model: ' + text.slice(0, 400)).to.be.at.least(4);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contents\": [\n    {\n      \"role\": \"user\",\n      \"parts\": [\n        {\n          \"text\": \"Name exactly one color. Return only one item in the colors list.\"\n        }\n      ]\n    }\n  ],\n  \"generationConfig\": {\n    \"responseMimeType\": \"application/json\",\n    \"responseSchema\": {\n      \"type\": \"OBJECT\",\n      \"properties\": {\n        \"colors\": {\n          \"type\": \"ARRAY\",\n          \"min_items\": 4,\n          \"items\": {\n            \"type\": \"STRING\"\n          }\n        }\n      },\n      \"required\": [\n        \"colors\"\n      ]\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/genai/v1beta/models/vertex/gemini-3.7-flash:generateContent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "genai",
+                "v1beta",
+                "models",
+                "vertex",
+                "gemini-3.7-flash:generateContent"
+              ]
+            }
+          }
+        },
+        {
+          "name": "600.3 vertex/gemini-3.7-flash /genai generateContent: topK sent as a whole-number float decodes (genai snake case schema)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var txt = pm.response.text() || '';",
+                  "var body = {};",
+                  "try { body = pm.response.json() || {}; } catch (e) { body = {}; }",
+                  "pm.test('600.3 status is 200', function () {",
+                  "  pm.expect(pm.response.code, 'failed: ' + txt.slice(0, 600)).to.equal(200);",
+                  "});",
+                  "pm.test('600.3 the model answered', function () {",
+                  "  pm.expect((body.candidates || []).length, 'no candidates: ' + txt.slice(0, 600)).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contents\": [\n    {\n      \"role\": \"user\",\n      \"parts\": [\n        {\n          \"text\": \"Say hi.\"\n        }\n      ]\n    }\n  ],\n  \"generationConfig\": {\n    \"topK\": 5.0,\n    \"maxOutputTokens\": 50\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/genai/v1beta/models/vertex/gemini-3.7-flash:generateContent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "genai",
+                "v1beta",
+                "models",
+                "vertex",
+                "gemini-3.7-flash:generateContent"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "601. Strict tools reach Claude on a Vertex key opted in to structured outputs (vertex strict tools)",
+      "description": "Vertex serves strict tool use (tools[].strict) under the same structured_outputs partner feature as output_config.format, for Claude 4.5 and later, and an organization policy denies that feature by default. Bifrost removed strict from every Vertex tool, so a strict tool's input was not held to its schema. The key setting use_native_structured_output now also keeps strict, for the models that take native structured outputs; a key without it still removes strict, as before.\n\nProfile setup: the cases use 'Vertex Global (Claude, native structured output)' (setting on) and 'Vertex Global (Claude)' (setting off), selected with x-bf-api-key, as folder 473 does.\n\n601.1 and 601.2 force a call to a strict tool whose mode enum is alpha or beta, with a prompt that asks for gamma, on /anthropic/v1/messages (a body without output_config is sent as the client's raw bytes) and /v1/chat/completions. Only an enforced schema keeps the input inside the enum: claude-haiku-4-5 called it with gamma in 2 of 2 live runs on the key without the setting, and with alpha in 2 of 2 on the opted-in key. 601.3 is the control: on the key without the setting, strict is not sent. It asserts the wire only.",
+      "item": [
+        {
+          "name": "601.1 vertex/claude-haiku-4-5 /anthropic/v1/messages: a strict tool input stays inside its enum on an opted-in key (vertex strict tools)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var txt = pm.response.text() || '';",
+                  "var body = {};",
+                  "try { body = pm.response.json() || {}; } catch (e) { body = {}; }",
+                  "pm.test('601.1 status is 200', function () {",
+                  "  pm.expect(pm.response.code, 'failed: ' + txt.slice(0, 600)).to.equal(200);",
+                  "});",
+                  "pm.test('601.1 the forced call uses a mode from the enum, not the requested gamma', function () {",
+                  "  var uses = (body.content || []).filter(function (b) { return b && b.type === 'tool_use'; });",
+                  "  pm.expect(uses.length, 'no tool_use block: ' + txt.slice(0, 600)).to.be.above(0);",
+                  "  pm.expect(['alpha', 'beta'], 'strict did not reach Vertex, the input left the enum: ' + JSON.stringify(uses[0].input)).to.include((uses[0].input || {}).mode);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "anthropic-version",
+                "value": "2023-06-01"
+              },
+              {
+                "key": "x-bf-api-key",
+                "value": "Vertex Global (Claude, native structured output)"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"model\": \"vertex/claude-haiku-4-5\",\n  \"max_tokens\": 300,\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Call set_mode with mode \\\"gamma\\\". Use exactly gamma.\"\n    }\n  ],\n  \"tools\": [\n    {\n      \"name\": \"set_mode\",\n      \"description\": \"Set the mode.\",\n      \"strict\": true,\n      \"input_schema\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"mode\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"alpha\",\n              \"beta\"\n            ]\n          }\n        },\n        \"required\": [\n          \"mode\"\n        ],\n        \"additionalProperties\": false\n      }\n    }\n  ],\n  \"tool_choice\": {\n    \"type\": \"any\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/anthropic/v1/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "anthropic",
+                "v1",
+                "messages"
+              ]
+            }
+          }
+        },
+        {
+          "name": "601.2 vertex/claude-haiku-4-5 /v1/chat/completions: a strict function tool input stays inside its enum on an opted-in key (vertex strict tools)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var txt = pm.response.text() || '';",
+                  "var body = {};",
+                  "try { body = pm.response.json() || {}; } catch (e) { body = {}; }",
+                  "pm.test('601.2 status is 200', function () {",
+                  "  pm.expect(pm.response.code, 'failed: ' + txt.slice(0, 600)).to.equal(200);",
+                  "});",
+                  "pm.test('601.2 the forced call uses a mode from the enum, not the requested gamma', function () {",
+                  "  var calls = ((((body.choices || [])[0] || {}).message || {}).tool_calls) || [];",
+                  "  pm.expect(calls.length, 'no tool call: ' + txt.slice(0, 600)).to.be.above(0);",
+                  "  var args = {};",
+                  "  try { args = JSON.parse(calls[0].function.arguments || '{}'); } catch (e) {}",
+                  "  pm.expect(['alpha', 'beta'], 'strict did not reach Vertex, the arguments left the enum: ' + JSON.stringify(args)).to.include(args.mode);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-bf-api-key",
+                "value": "Vertex Global (Claude, native structured output)"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"model\": \"vertex/claude-haiku-4-5\",\n  \"max_tokens\": 300,\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Call set_mode with mode \\\"gamma\\\". Use exactly gamma.\"\n    }\n  ],\n  \"tools\": [\n    {\n      \"type\": \"function\",\n      \"function\": {\n        \"name\": \"set_mode\",\n        \"description\": \"Set the mode.\",\n        \"strict\": true,\n        \"parameters\": {\n          \"type\": \"object\",\n          \"properties\": {\n            \"mode\": {\n              \"type\": \"string\",\n              \"enum\": [\n                \"alpha\",\n                \"beta\"\n              ]\n            }\n          },\n          \"required\": [\n            \"mode\"\n          ],\n          \"additionalProperties\": false\n        }\n      }\n    }\n  ],\n  \"tool_choice\": \"required\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/chat/completions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "chat",
+                "completions"
+              ]
+            }
+          }
+        },
+        {
+          "name": "601.3 vertex/claude-sonnet-4-6 /v1/chat/completions on a key without the setting still removes strict (vertex strict tools)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Wire only: without the setting the input is not enforced.",
+                  "var txt = pm.response.text() || '';",
+                  "var body = {};",
+                  "try { body = pm.response.json() || {}; } catch (e) { body = {}; }",
+                  "pm.test('601.3 status is 200', function () {",
+                  "  pm.expect(pm.response.code, 'failed: ' + txt.slice(0, 600)).to.equal(200);",
+                  "});",
+                  "var rr = (body.extra_fields || {}).raw_request;",
+                  "if (typeof rr === 'string') { try { rr = JSON.parse(rr); } catch (e) { rr = null; } }",
+                  "pm.test('601.3 the Vertex body carries the tool without strict', function () {",
+                  "  pm.expect(rr, 'raw_request missing or unparseable - x-bf-send-back-raw-request not honored: ' + txt.slice(0, 300)).to.be.an('object');",
+                  "  var tool = (rr.tools || []).filter(function (t) { return t && t.name === 'set_mode'; })[0];",
+                  "  pm.expect(tool, 'set_mode missing from the Vertex body: ' + JSON.stringify(rr).slice(0, 600)).to.be.an('object');",
+                  "  pm.expect(tool.strict, 'strict was sent on a key without use_native_structured_output: ' + JSON.stringify(tool)).to.equal(undefined);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-bf-api-key",
+                "value": "Vertex Global (Claude)"
+              },
+              {
+                "key": "x-bf-send-back-raw-request",
+                "value": "true"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"model\": \"vertex/claude-sonnet-4-6\",\n  \"max_tokens\": 300,\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Call set_mode with mode \\\"gamma\\\". Use exactly gamma.\"\n    }\n  ],\n  \"tools\": [\n    {\n      \"type\": \"function\",\n      \"function\": {\n        \"name\": \"set_mode\",\n        \"description\": \"Set the mode.\",\n        \"strict\": true,\n        \"parameters\": {\n          \"type\": \"object\",\n          \"properties\": {\n            \"mode\": {\n              \"type\": \"string\",\n              \"enum\": [\n                \"alpha\",\n                \"beta\"\n              ]\n            }\n          },\n          \"required\": [\n            \"mode\"\n          ],\n          \"additionalProperties\": false\n        }\n      }\n    }\n  ],\n  \"tool_choice\": \"required\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/chat/completions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "chat",
+                "completions"
+              ]
+            }
+          }
+        }
+      ]
     }
   ]
 }
